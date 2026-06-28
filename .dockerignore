@@ -1,0 +1,10 @@
+.git
+.gitignore
+node_modules
+dist
+vite.log
+backend/**/bin
+backend/**/obj
+**/.DS_Store
+*.user
+*.suo

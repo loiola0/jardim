@@ -1,0 +1,71 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: jardim-taua-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-jardim_taua}
+      POSTGRES_USER: ${POSTGRES_USER:-jardim}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-jardim_dev_password}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-jardim} -d ${POSTGRES_DB:-jardim_taua}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build:
+      context: .
+      dockerfile: backend/src/JardimBotanico.Api/Dockerfile
+    container_name: jardim-taua-api
+    restart: unless-stopped
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__Default: Host=db;Port=5432;Database=${POSTGRES_DB:-jardim_taua};Username=${POSTGRES_USER:-jardim};Password=${POSTGRES_PASSWORD:-jardim_dev_password}
+      Jwt__Secret: ${JWT_SECRET:-dev-only-change-this-jwt-secret-please-2026}
+      Jwt__Issuer: ${JWT_ISSUER:-jardim-taua}
+      Jwt__Audience: ${JWT_AUDIENCE:-jardim-taua-admin}
+      SeedUsers__MasterEmail: ${MASTER_ADMIN_EMAIL:-master@jardimtaua.local}
+      SeedUsers__MasterPassword: ${MASTER_ADMIN_PASSWORD:-Master@Taua2026!}
+      SeedUsers__ApproverEmail: ${VISIT_APPROVER_EMAIL:-visitas@jardimtaua.local}
+      SeedUsers__ApproverPassword: ${VISIT_APPROVER_PASSWORD:-Visitas@Taua2026!}
+      Notifications__Smtp__Host: ${SMTP_HOST:-}
+      Notifications__Smtp__Port: ${SMTP_PORT:-587}
+      Notifications__Smtp__EnableSsl: ${SMTP_ENABLE_SSL:-true}
+      Notifications__Smtp__Username: ${SMTP_USERNAME:-}
+      Notifications__Smtp__Password: ${SMTP_PASSWORD:-}
+      Notifications__Smtp__FromEmail: ${SMTP_FROM_EMAIL:-nao-responda@jardimtaua.local}
+      Notifications__Smtp__FromName: ${SMTP_FROM_NAME:-Jardim Zoobotânico da Caatinga}
+      Database__ApplyMigrationsOnStartup: "true"
+      Cors__AllowedOrigins__0: http://localhost:${FRONTEND_PORT:-8080}
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${API_PORT:-5000}:8080"
+    expose:
+      - "8080"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8080/healthz >/dev/null || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        VITE_API_BASE_URL: /api
+    container_name: jardim-taua-frontend
+    restart: unless-stopped
+    ports:
+      - "${FRONTEND_PORT:-8080}:80"
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  postgres_data:
